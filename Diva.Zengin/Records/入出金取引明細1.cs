@@ -27,10 +27,34 @@ public class 入出金取引明細1 : ISequence<入出金取引明細Header, 入
     /// <summary>
     /// エンド・レコードの項目を設定します。
     /// </summary>
-    /// <remarks>口座数は設定されない</remarks>
+    /// <remarks>
+    /// 1口座分のファイルとして設定する（レコード総件数 = データ件数 + 3、口座数 = 1）。
+    /// 複数口座を1ファイルにする場合は <see cref="SetEndValues(IReadOnlyList{入出金取引明細1})"/> を使用すること。
+    /// </remarks>
     public void SetEndValues()
     {
         End.データ区分 = データ区分.End;
         End.レコード総件数 = DataList.Count + 3;
+        End.口座数 = 1;
+    }
+
+    /// <summary>
+    /// 複数口座を1ファイルにする場合のエンド・レコードの項目を、すべてのシーケンスに設定します。
+    /// </summary>
+    /// <param name="sequences">ファイルに含めるシーケンス（口座ごと）</param>
+    /// <remarks>
+    /// レコード総件数はエンド・レコードを含むファイル内の全レコード数、口座数はヘッダー・レコードの数。
+    /// </remarks>
+    public static void SetEndValues(IReadOnlyList<入出金取引明細1> sequences)
+    {
+        ArgumentNullException.ThrowIfNull(sequences);
+
+        var total = sequences.Sum(x => x.DataList.Count + 2) + 1;
+        foreach (var sequence in sequences)
+        {
+            sequence.End.データ区分 = データ区分.End;
+            sequence.End.レコード総件数 = total;
+            sequence.End.口座数 = sequences.Count;
+        }
     }
 }

@@ -1,8 +1,8 @@
 # Diva.Zengin
 ## 対応レコード
 
-* [振込入金通知（フォーマットA）](https://github.com/diva-osaka/Diva.Zengin/blob/master/Diva.Zengin/Records/%E5%85%A5%E5%87%BA%E9%87%91%E5%8F%96%E5%BC%95%E6%98%8E%E7%B4%B01.cs)
-* [入出金取引明細（普通預金・当座預金・貯蓄預金の場合）](https://github.com/diva-osaka/Diva.Zengin/blob/master/Diva.Zengin/Records/%E6%8C%AF%E8%BE%BC%E5%85%A5%E9%87%91%E9%80%9A%E7%9F%A5A.cs)
+* [振込入金通知（フォーマットA）](https://github.com/diva-osaka/Diva.Zengin/blob/master/Diva.Zengin/Records/%E6%8C%AF%E8%BE%BC%E5%85%A5%E9%87%91%E9%80%9A%E7%9F%A5A.cs)
+* [入出金取引明細（普通預金・当座預金・貯蓄預金の場合）](https://github.com/diva-osaka/Diva.Zengin/blob/master/Diva.Zengin/Records/%E5%85%A5%E5%87%BA%E9%87%91%E5%8F%96%E5%BC%95%E6%98%8E%E7%B4%B01.cs)
 * [総合振込](https://github.com/diva-osaka/Diva.Zengin/blob/master/Diva.Zengin/Records/%E7%B7%8F%E5%90%88%E6%8C%AF%E8%BE%BC.cs)
 
 ## Sample
@@ -65,3 +65,25 @@ data
 
 await writer.WriteAsync(明細);
 ```
+
+## 複数口座（複数のヘッダー～トレーラ）
+
+全銀ファイルは「(ヘッダー → データ → トレーラ) の繰り返し → エンド」の構成です。
+口座ごと（依頼ごと）にヘッダー～トレーラの組が繰り返され、エンド・レコードはファイル末尾に1件だけです。
+
+```cs
+// 読み込み: 組ごとに1つのシーケンスになる（End は全シーケンスに同じ内容が入る）
+var reader = new ZenginReader<List<入出金取引明細1>>(path);
+var 明細List = await reader.ReadAsync();
+// 単一型（ZenginReader<入出金取引明細1>）で複数の組を含むファイルを読むと InvalidOperationException
+
+// 書き込み: エンド・レコードは最後のシーケンスの End を1件だけ書き込む
+入出金取引明細1.SetEndValues(明細List); // レコード総件数・口座数をファイル全体で設定
+await new ZenginWriter<List<入出金取引明細1>>(path).WriteAsync(明細List);
+```
+
+## 入力チェック
+
+* 書き込み時、数字項目（N）が負数・小数・桁あふれの場合、文字項目（C）が桁数（Shift_JIS のバイト数）を超える場合は例外になります。
+* 読み込み時、改行（CR+LF / LF / CR）あり・改行なしの固定長の両方に対応し、末尾の EOF(0x1A) は無視します。
+* 読み込み時、エンド・レコードがない、トレーラがない、レコード長が不正などの場合は `FormatException` になります。

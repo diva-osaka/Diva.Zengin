@@ -80,23 +80,15 @@ public class FluentSetterGenerator : IIncrementalGenerator
             if (propertyType is not ("int" or "int?" or "decimal" or "decimal?"))
                 return method;
 
-            var parseMethod = propertyType switch
-            {
-                "int" => "int.Parse",
-                "int?" => "int.TryParse",
-                "decimal" => "decimal.Parse",
-                "decimal?" => "decimal.TryParse",
-                _ => throw new InvalidOperationException()
-            };
+            // 数値はカルチャに依存しないよう InvariantCulture で解析する
+            var baseType = propertyType.TrimEnd('?');
+            var parseExpression =
+                $"{baseType}.Parse(value, System.Globalization.NumberStyles.Integer | System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.InvariantCulture)";
 
+            // nullable の場合、空白は null とする。解析できない文字列は例外とする（黙って無視しない）。
             var parseCode = propertyType.EndsWith("?")
-                ? $$"""
-                    if ({{parseMethod}}(value, out var parsedValue))
-                        {
-                            this.{{propertyName}} = parsedValue;
-                        }
-                    """
-                : $"this.{propertyName} = {parseMethod}(value);";
+                ? $"this.{propertyName} = string.IsNullOrWhiteSpace(value) ? null : {parseExpression};"
+                : $"this.{propertyName} = {parseExpression};";
 
             method += $$"""
                         

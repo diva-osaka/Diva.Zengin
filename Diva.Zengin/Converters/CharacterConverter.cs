@@ -13,6 +13,19 @@ internal static class CharacterConverter
         return nullable ? null : "";
     }
 
-    public static string ConvertToString(object? value, int count = 1) =>
-        value?.ToString()?.PadRight(count) ?? "".PadRight(count);
+    /// <summary>
+    /// 左詰め・残りスペースの C(count) 文字列に変換する。
+    /// 桁数は Shift_JIS のバイト数で数える。
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">桁数を超える場合</exception>
+    public static string ConvertToString(object? value, int count = 1)
+    {
+        var text = value?.ToString() ?? "";
+        var byteCount = ShiftJis.Encoding.GetByteCount(text);
+        if (byteCount > count)
+            throw new ArgumentOutOfRangeException(nameof(value), text,
+                $"The value '{text}' is {byteCount} bytes in Shift_JIS, which exceeds the field length of {count}.");
+
+        return text + new string(' ', count - byteCount);
+    }
 }

@@ -29,36 +29,32 @@ internal static class NumberConverter
         return (T?)(isNullable ? Activator.CreateInstance(typeof(T), convertedValue) : convertedValue);
     }
 
+    /// <summary>
+    /// 右詰め・残り前「0」の N(count) 文字列に変換する。null の場合は空白を返す。
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">負数、小数、または桁数を超える場合</exception>
     public static string ConvertToString(object? value, int count = 1)
     {
         if (value == null)
             return new string(' ', count);
 
-        if (value.GetType().IsEnum)
-        {
-            return Convert.ToInt32(value).ToString($"D{count}", CultureInfo.InvariantCulture);
-        }
-        
-        switch (value)
-        {
-            case decimal decimalValue:
-            {
-                if (decimalValue < 0)
-                    decimalValue = -decimalValue; // remove negative sign
-                var result =  decimalValue.ToString(new string('0', count), CultureInfo.InvariantCulture);
-                // trimming
-                return result.Length > count ? result[^count..] : result;
-            }
-            case int intValue:
-            {
-                if (intValue < 0)
-                    intValue = -intValue; // remove negative sign
-                var result = intValue.ToString($"D{count}", CultureInfo.InvariantCulture);
-                // trimming
-                return result.Length > count ? result[^count..] : result;
-            }
-            default:
-                return ((IFormattable)value).ToString($"D{count}", CultureInfo.InvariantCulture);
-        }
+        var number = value.GetType().IsEnum
+            ? Convert.ToDecimal(Convert.ToInt64(value, CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)
+            : Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+
+        if (number < 0)
+            throw new ArgumentOutOfRangeException(nameof(value), value,
+                $"Negative value {value} cannot be represented in an N({count}) field.");
+
+        if (number != decimal.Truncate(number))
+            throw new ArgumentOutOfRangeException(nameof(value), value,
+                $"Fractional value {value} cannot be represented in an N({count}) field.");
+
+        var result = number.ToString("0", CultureInfo.InvariantCulture);
+        if (result.Length > count)
+            throw new ArgumentOutOfRangeException(nameof(value), value,
+                $"The value {value} exceeds the field length of N({count}).");
+
+        return result.PadLeft(count, '0');
     }
 }

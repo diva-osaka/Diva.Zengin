@@ -75,4 +75,40 @@ internal static class PropertyAnalyzer
 
         return result;
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, int> MinimumRecordLengthCache = new();
+
+    /// <summary>
+    /// 末尾の空白が削られたレコードとして許容できる最小のバイト数を取得する。
+    /// 必須（非 nullable）の数字項目・日付項目は空白にならないため、その末尾までは必ず存在する。
+    /// </summary>
+    /// <param name="recordType">レコードの型</param>
+    /// <param name="indexToLengthMap">Key: index, Value: length</param>
+    public static int GetMinimumRecordLength(Type recordType, SortedDictionary<int, int> indexToLengthMap)
+    {
+        return MinimumRecordLengthCache.GetOrAdd(recordType, type =>
+        {
+            var requiredIndexes = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => Nullable.GetUnderlyingType(p.PropertyType) == null)
+                .Select(p => (Index: p.GetCustomAttribute<IndexAttribute>()?.Index,
+                    Converter: p.GetCustomAttribute<TypeConverterAttribute>()?.TypeConverter?.GetType()))
+                .Where(x => x.Index != null && x.Converter != null &&
+                            ((x.Converter.IsGenericType &&
+                              x.Converter.GetGenericTypeDefinition() == typeof(NumberTypeConverter<>)) ||
+                             x.Converter == typeof(JapaneseEraDateTypeConverter)))
+                .Select(x => x.Index!.Value)
+                .ToHashSet();
+
+            var offset = 0;
+            var minimum = 0;
+            foreach (var (index, length) in indexToLengthMap)
+            {
+                offset += length;
+                if (requiredIndexes.Contains(index))
+                    minimum = offset;
+            }
+
+            return minimum;
+        });
+    }
 }

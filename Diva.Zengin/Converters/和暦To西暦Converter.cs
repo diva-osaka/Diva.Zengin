@@ -10,7 +10,9 @@ internal static class 和暦To西暦Converter
     /// <param name="eraDate">yyMMdd</param>
     /// <returns></returns>
     /// <remarks>
-    /// 未来の日付（現時刻より翌年）には未対応。
+    /// 元号は新しい順に試し、翌年（現在の年 + 1）までの日付を採用する。
+    /// 年末作成のファイルに翌年の日付（交換呈示日など）が含まれる場合に対応するため。
+    /// 翌々年以降の日付には未対応。
     /// </remarks>
     public static DateOnly Convert和暦日付ToDateOnly(string eraDate)
     {
@@ -38,8 +40,8 @@ internal static class 和暦To西暦Converter
                 var s = $"{culture.DateTimeFormat.GetEraName(era)}{eraYear}/{month}/{day}";
                 var date = DateTime.Parse(s, culture);
 
-                // 未来の日付になった場合は採用しない
-                if (date.Year > currentDate.Year)
+                // 翌年より先の日付になった場合は採用しない
+                if (date.Year > currentDate.Year + 1)
                     continue;
 
                 // 和暦に変換して一致しない場合は採用しない

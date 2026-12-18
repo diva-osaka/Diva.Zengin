@@ -193,7 +193,7 @@ internal class ZenginReaderCore<TSequence, THeader, TData, TTrailer, TEnd>
         return sb.ToString();
     }
 
-    private static int RecordLength => THeader.GetIndexToLengthMap().Values.Sum();
+    private static readonly int RecordLength = THeader.GetIndexToLengthMap().Values.Sum();
 
     private static IEnumerable<byte[]> SplitRecords(byte[] bytes)
     {

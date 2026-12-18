@@ -73,13 +73,14 @@ await writer.WriteAsync(明細);
 
 ```cs
 // 読み込み: 組ごとに1つのシーケンスになる（End は全シーケンスに同じ内容が入る）
-var reader = new ZenginReader<List<入出金取引明細1>>(path);
+var reader = new ZenginReader<List<入出金取引明細1>>("入出金取引明細.txt");
 var 明細List = await reader.ReadAsync();
 // 単一型（ZenginReader<入出金取引明細1>）で複数の組を含むファイルを読むと InvalidOperationException
 
 // 書き込み: エンド・レコードは最後のシーケンスの End を1件だけ書き込む
 入出金取引明細1.SetEndValues(明細List); // レコード総件数・口座数をファイル全体で設定
-await new ZenginWriter<List<入出金取引明細1>>(path).WriteAsync(明細List);
+// 書き込み先は読み込み元とは別のファイルにする（書き込み開始時にファイルが作り直されるため）
+await new ZenginWriter<List<入出金取引明細1>>("入出金取引明細_出力.txt").WriteAsync(明細List);
 ```
 
 ## 入力チェック
@@ -87,3 +88,4 @@ await new ZenginWriter<List<入出金取引明細1>>(path).WriteAsync(明細List
 * 書き込み時、数字項目（N）が負数・小数・桁あふれの場合、文字項目（C）が桁数（Shift_JIS のバイト数）を超える場合は例外になります。
 * 読み込み時、改行（CR+LF / LF / CR）あり・改行なしの固定長の両方に対応し、末尾の EOF(0x1A) は無視します。
 * 読み込み時、エンド・レコードがない、トレーラがない、レコード長が不正などの場合は `FormatException` になります。
+  ただし、レコードが1件もない空のファイルは、例外にせず空の結果（List/Array は空のコレクション、単一型は `null`）を返します。

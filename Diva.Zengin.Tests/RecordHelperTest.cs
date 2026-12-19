@@ -40,6 +40,30 @@ public class RecordHelperTest
         Assert.Throws<FormatException>(() => new 総合振込Header().Set取組日("12.5"));
     }
 
+    [Theory]
+    [InlineData("12,34")]
+    [InlineData("1,,2")]
+    [InlineData("123,")]
+    [InlineData(",123")]
+    [InlineData("1,0000")]
+    [InlineData("１,０００")] // 全角数字
+    public void SetFromString_InvalidThousandsSeparators_Throws(string value)
+    {
+        // カンマの位置を検証せずに取り除くと、別の金額・口座番号になるため例外とする
+        Assert.Throws<FormatException>(() => new 総合振込Data().Set振込金額(value));
+        Assert.Throws<FormatException>(() => new 総合振込Header().Set口座番号(value));
+    }
+
+    [Theory]
+    [InlineData("1,000", 1000)]
+    [InlineData("1,234,567", 1234567)]
+    [InlineData("999", 999)]
+    public void SetFromString_ValidThousandsSeparators_SetsValue(string value, int expected)
+    {
+        Assert.Equal(expected, new 総合振込Data().Set振込金額(value).振込金額);
+        Assert.Equal(expected, new 総合振込Header().Set口座番号(value).口座番号);
+    }
+
     [Fact]
     public void Getter_Valid_ReturnsFixedLengthString()
     {

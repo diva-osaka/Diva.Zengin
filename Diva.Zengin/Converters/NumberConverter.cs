@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Diva.Zengin.Converters;
 
@@ -56,5 +57,24 @@ internal static class NumberConverter
                 $"The value {value} exceeds the field length of N({count}).");
 
         return result.PadLeft(count, '0');
+    }
+
+    private static readonly Regex ThousandsSeparatedNumber =
+        new(@"^\s*[+-]?[0-9]{1,3}(,[0-9]{3})+\s*$", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// 文字列版セッター用に、3桁区切りのカンマを検証して取り除く。
+    /// カンマを含む場合は正しい3桁区切り（例: "1,000"）のみ許容する。
+    /// </summary>
+    /// <exception cref="FormatException">カンマの位置が不正な場合（例: "12,34", "1,,2", "123,"）</exception>
+    public static string RemoveThousandsSeparators(string value)
+    {
+        if (!value.Contains(','))
+            return value;
+
+        if (!ThousandsSeparatedNumber.IsMatch(value))
+            throw new FormatException($"The value '{value}' has invalid thousands separators.");
+
+        return value.Replace(",", "");
     }
 }

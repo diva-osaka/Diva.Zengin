@@ -360,8 +360,10 @@ public class ZenginFileStructureTest
         var sequence = new 総合振込();
         sequence.DataList.Add(new 総合振込Data().Set受取人名("X").Set振込金額(12345678901m));
 
-        var ex = await Assert.ThrowsAnyAsync<Exception>(() => WriteAsync(sequence, format));
-        Assert.True(HasInner<ArgumentOutOfRangeException>(ex), ex.ToString());
+        // WriteAsync() は項目情報付きの TypeConverterException を投げ、原因は InnerException に入る
+        var ex = await Assert.ThrowsAsync<CsvHelper.TypeConversion.TypeConverterException>(
+            () => WriteAsync(sequence, format));
+        Assert.IsType<ArgumentOutOfRangeException>(ex.InnerException);
     }
 
     [Fact]
@@ -382,6 +384,66 @@ public class ZenginFileStructureTest
 
         var ex = await Assert.ThrowsAnyAsync<Exception>(() => WriteAsync(sequence));
         Assert.True(HasInner<ArgumentOutOfRangeException>(ex), ex.ToString());
+    }
+
+    [Fact]
+    public async Task Read_DataAfterEof_Throws()
+    {
+        // ファイルを EOF でつなぐと、EOF 以降の口座を黙って取りこぼすため例外とする
+        var a = await WriteAsync(Create振込入金通知(1111111, 100));
+        var b = await WriteAsync(Create振込入金通知(2222222, 200));
+        var file = a.Append((byte)0x1A).Concat(b).ToArray();
+
+        await Assert.ThrowsAsync<FormatException>(() => ReadAsync<List<振込入金通知A>>(file));
+    }
+
+    [Fact]
+    public async Task Read_EofFollowedByNewLinesAndSpaces_IsAccepted()
+    {
+        var bytes = await WriteAsync(Create振込入金通知(1, 100));
+        var file = bytes.Concat(new byte[] { 0x1A, 0x0D, 0x0A, 0x20, 0x1A }).ToArray();
+
+        var result = await ReadAsync<振込入金通知A>(file);
+
+        Assert.NotNull(result);
+    }
+
+    private static async Task<List<string>> 総合振込LinesAsync()
+    {
+        var sequence = new 総合振込();
+        sequence.Header.Set種別コード(21).Set取組日(106).Set預金種目(1).Set口座番号(1234567);
+        sequence.DataList.Add(new 総合振込Data().Set受取人名("ｳｹﾄﾘ").Set振込金額(1000).Set顧客コード1(1234567890m));
+        sequence.SetTrailerValues();
+        sequence.SetEndValues();
+        return Lines(await WriteAsync(sequence));
+    }
+
+    [Theory]
+    [InlineData(0, 99)] // ヘッダーの口座番号（任意 N(7): 97～103バイト目）の途中まで
+    [InlineData(1, 96)] // データの顧客コード1（任意 N(10): 92～101バイト目）の途中まで
+    public async Task Read_RecordEndsInMiddleOfNumericField_Throws(int lineIndex, int length)
+    {
+        // 空白で補うと 1234567 → 123、1234567890 → 12345 のように別の値になるため例外とする
+        var lines = await 総合振込LinesAsync();
+        lines[lineIndex] = lines[lineIndex][..length];
+
+        var ex = await Assert.ThrowsAsync<FormatException>(() => ReadAsync<総合振込>(Join(lines)));
+        Assert.Contains("numeric field", ex.Message);
+    }
+
+    [Fact]
+    public async Task Read_RecordEndsAtFieldBoundaryOrInBlankNumericField_IsAccepted()
+    {
+        var lines = await 総合振込LinesAsync();
+        lines[0] = lines[0][..103]; // ヘッダー: 口座番号の末尾まで（ダミーを削除）
+        lines[1] = lines[1][..101]; // データ: 顧客コード1の末尾まで
+
+        var result = await ReadAsync<総合振込>(Join(lines));
+
+        Assert.NotNull(result);
+        Assert.Equal(1234567, result.Header.口座番号);
+        Assert.Equal(1234567890m, result.DataList.Single().顧客コード1);
+        Assert.Null(result.DataList.Single().顧客コード2);
     }
 
     [Fact]

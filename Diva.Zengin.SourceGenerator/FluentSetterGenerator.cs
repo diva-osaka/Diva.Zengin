@@ -80,10 +80,11 @@ public class FluentSetterGenerator : IIncrementalGenerator
             if (propertyType is not ("int" or "int?" or "decimal" or "decimal?"))
                 return method;
 
-            // 数値はカルチャに依存しないよう InvariantCulture で解析する
+            // 数値はカルチャに依存しないよう InvariantCulture で解析する。
+            // 3桁区切りのカンマは位置を検証してから取り除く（AllowThousands はカンマの位置を検証しないため使わない）。
             var baseType = propertyType.TrimEnd('?');
             var parseExpression =
-                $"{baseType}.Parse(value, System.Globalization.NumberStyles.Integer | System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.InvariantCulture)";
+                $"{baseType}.Parse(Diva.Zengin.Converters.NumberConverter.RemoveThousandsSeparators(value), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture)";
 
             // nullable の場合、空白は null とする。解析できない文字列は例外とする（黙って無視しない）。
             var parseCode = propertyType.EndsWith("?")

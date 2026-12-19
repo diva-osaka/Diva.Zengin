@@ -198,9 +198,16 @@ internal class ZenginReaderCore<TSequence, THeader, TData, TTrailer, TEnd>
     private static IEnumerable<byte[]> SplitRecords(byte[] bytes)
     {
         // EOF(0x1A) 以降は無視する。Shift_JIS の2バイト目に 0x1A は現れない。
+        // ただし EOF の後に改行・空白以外のデータが残る場合は、取りこぼしを防ぐため例外とする。
         var length = Array.IndexOf(bytes, Eof);
         if (length < 0)
+        {
             length = bytes.Length;
+        }
+        else if (bytes.Skip(length).Any(b => b is not (Eof or Cr or Lf or Space)))
+        {
+            throw new FormatException("Data was found after the EOF (0x1A) marker.");
+        }
 
         var hasNewLine = Array.IndexOf(bytes, Lf, 0, length) >= 0 || Array.IndexOf(bytes, Cr, 0, length) >= 0;
         var recordLength = RecordLength;
@@ -271,6 +278,24 @@ internal class ZenginReaderCore<TSequence, THeader, TData, TTrailer, TEnd>
             if (record.Length < PropertyAnalyzer.GetMinimumRecordLength(recordType, indexToLengthMap))
                 throw new FormatException(
                     $"Record {recordNumber}: record length is {record.Length} bytes, expected {recordLength} bytes.");
+
+            // 数字項目は右詰め・残り前「0」なので、末尾の空白削除で途中が欠けることはない。
+            // 行末が数字項目の途中にあり、その項目に値が残っている場合は欠損とみなす（空白で補うと別の値になる）。
+            var numericIndexes = PropertyAnalyzer.GetNumericIndexes(recordType).Numeric;
+            var fieldStart = 0;
+            foreach (var (index, length) in indexToLengthMap)
+            {
+                var fieldEnd = fieldStart + length;
+                if (fieldStart < record.Length && record.Length < fieldEnd)
+                {
+                    if (numericIndexes.Contains(index) && !IsBlank(record[fieldStart..]))
+                        throw new FormatException(
+                            $"Record {recordNumber}: record length is {record.Length} bytes, expected {recordLength} bytes. The record ends in the middle of a numeric field.");
+                    break;
+                }
+
+                fieldStart = fieldEnd;
+            }
 
             var padded = new byte[recordLength];
             Array.Fill(padded, Space);

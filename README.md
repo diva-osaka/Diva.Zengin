@@ -86,7 +86,12 @@ await new ZenginWriter<List<入出金取引明細1>>("入出金取引明細_出�
 ## 入力チェック
 
 * 書き込み時、数字項目（N）が負数・小数・桁あふれの場合、文字項目（C）が桁数（Shift_JIS のバイト数）を超える場合は例外になります。
+  * `ZenginWriter.WriteAsync()` では `CsvHelper.TypeConversion.TypeConverterException` になり、原因の `ArgumentOutOfRangeException` は `InnerException` に入ります（例外に項目の情報が含まれます）。
+  * `GetXxx()` では `ArgumentOutOfRangeException` をそのまま投げます。
 * 読み込み時、改行（CR+LF / LF / CR）あり・改行なしの固定長の両方に対応し、末尾の EOF(0x1A) は無視します。
+  EOF の後に改行・空白以外のデータがある場合は `FormatException` になります。
+* 末尾の空白が削られた行は空白で補って読み込みます。ただし、行末が数字項目の途中にあり、その項目に値が残っている場合は欠損とみなして `FormatException` になります。
+* `SetXxx(string)` の数値は、3桁区切りのカンマ（例: `"1,000"`）を受け付けます。カンマの位置が不正な場合（例: `"12,34"`）は `FormatException` になります。
 * 読み込み時、エンド・レコードがない、トレーラがない、レコード長が不正などの場合は `FormatException` になります。
   ただし、レコードが1件もない空のファイルは、例外にせず空の結果（List/Array は空のコレクション、単一型は `null`）を返します。
 
@@ -96,16 +101,20 @@ await new ZenginWriter<List<入出金取引明細1>>("入出金取引明細_出�
 
 | 項目 | 1.x | 2.0.0 |
 |:---|:---|:---|
-| 数字項目（N）の負数 | 符号を削除して書き込む | `ArgumentOutOfRangeException` |
-| 数字項目（N）の桁あふれ | 上位桁を切り捨てて書き込む | `ArgumentOutOfRangeException` |
-| 文字項目（C）の桁あふれ | そのまま書き込む（レコード長が崩れる） | `ArgumentOutOfRangeException` |
+| 数字項目（N）の負数 | 符号を削除して書き込む | 例外（※） |
+| 数字項目（N）の桁あふれ | 上位桁を切り捨てて書き込む | 例外（※） |
+| 文字項目（C）の桁あふれ | そのまま書き込む（レコード長が崩れる） | 例外（※） |
 | 複数シーケンスの書き込み | シーケンスごとにエンド・レコードを書き込む | ファイル末尾に1件だけ書き込む |
 | 複数口座のファイルの読み込み | ヘッダーが上書きされ、データが混ざる | ヘッダー～トレーラの組ごとに1シーケンス |
 | 複数の組を単一型で読み込み | 最初の組だけを返す | `InvalidOperationException` |
 | エンド・レコードやトレーラがないファイル | 例外にならず欠けた結果を返す | `FormatException` |
+| EOF(0x1A) があるファイル | `FormatException` | 末尾の EOF は無視し、EOF 以降にデータがあれば `FormatException` |
 | `SetXxx(string)` に空白（nullable の項目） | 値を変更しない | `null` を設定する |
 | `SetXxx(string)` に数値でない文字列 | 黙って無視する（nullable の項目） | `FormatException` |
+| `SetXxx(string)` の3桁区切り | decimal の項目のみ受け付ける（カンマの位置は検証しない） | int・decimal とも受け付け、位置が不正なら `FormatException` |
 | `入出金取引明細1.SetEndValues()` | 口座数を設定しない | 口座数 = 1 を設定する |
 | 和暦の日付 | 現在の年までを採用する | 翌年までを採用する |
+
+※ `WriteAsync()` は `CsvHelper.TypeConversion.TypeConverterException`（`InnerException` が `ArgumentOutOfRangeException`）、`GetXxx()` は `ArgumentOutOfRangeException` を投げます。
 
 負の残高は、全銀の仕様どおり貸越区分で符号を表し、残高には絶対値を設定してください。

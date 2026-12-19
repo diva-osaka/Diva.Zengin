@@ -76,7 +76,40 @@ internal static class PropertyAnalyzer
         return result;
     }
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, int> MinimumRecordLengthCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (HashSet<int> Numeric, HashSet<int> Required)>
+        NumericIndexCache = new();
+
+    /// <summary>
+    /// 数字項目（NumberTypeConverter・JapaneseEraDateTypeConverter）のインデックスを取得する。
+    /// Required は、そのうち非 nullable（空白にならない）項目。
+    /// </summary>
+    public static (HashSet<int> Numeric, HashSet<int> Required) GetNumericIndexes(Type recordType)
+    {
+        return NumericIndexCache.GetOrAdd(recordType, type =>
+        {
+            var numeric = new HashSet<int>();
+            var required = new HashSet<int>();
+            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                var index = property.GetCustomAttribute<IndexAttribute>()?.Index;
+                var converter = property.GetCustomAttribute<TypeConverterAttribute>()?.TypeConverter?.GetType();
+                if (index == null || converter == null)
+                    continue;
+
+                var isNumeric = (converter.IsGenericType &&
+                                 converter.GetGenericTypeDefinition() == typeof(NumberTypeConverter<>)) ||
+                                converter == typeof(JapaneseEraDateTypeConverter);
+                if (!isNumeric)
+                    continue;
+
+                numeric.Add(index.Value);
+                if (Nullable.GetUnderlyingType(property.PropertyType) == null)
+                    required.Add(index.Value);
+            }
+
+            return (numeric, required);
+        });
+    }
 
     /// <summary>
     /// 末尾の空白が削られたレコードとして許容できる最小のバイト数を取得する。
@@ -86,29 +119,16 @@ internal static class PropertyAnalyzer
     /// <param name="indexToLengthMap">Key: index, Value: length</param>
     public static int GetMinimumRecordLength(Type recordType, SortedDictionary<int, int> indexToLengthMap)
     {
-        return MinimumRecordLengthCache.GetOrAdd(recordType, type =>
+        var required = GetNumericIndexes(recordType).Required;
+        var offset = 0;
+        var minimum = 0;
+        foreach (var (index, length) in indexToLengthMap)
         {
-            var requiredIndexes = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(p => Nullable.GetUnderlyingType(p.PropertyType) == null)
-                .Select(p => (Index: p.GetCustomAttribute<IndexAttribute>()?.Index,
-                    Converter: p.GetCustomAttribute<TypeConverterAttribute>()?.TypeConverter?.GetType()))
-                .Where(x => x.Index != null && x.Converter != null &&
-                            ((x.Converter.IsGenericType &&
-                              x.Converter.GetGenericTypeDefinition() == typeof(NumberTypeConverter<>)) ||
-                             x.Converter == typeof(JapaneseEraDateTypeConverter)))
-                .Select(x => x.Index!.Value)
-                .ToHashSet();
+            offset += length;
+            if (required.Contains(index))
+                minimum = offset;
+        }
 
-            var offset = 0;
-            var minimum = 0;
-            foreach (var (index, length) in indexToLengthMap)
-            {
-                offset += length;
-                if (requiredIndexes.Contains(index))
-                    minimum = offset;
-            }
-
-            return minimum;
-        });
+        return minimum;
     }
 }

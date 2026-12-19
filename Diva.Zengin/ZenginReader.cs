@@ -80,11 +80,8 @@ public class ZenginReader<T>
                 await CreateReader<振込入金通知A, 振込入金通知Header, 振込入金通知DataA, 振込入金通知Trailer, 振込入金通知End>(_path, _stream,
                     _config).ConfigureAwait(false);
 
-            if (result.Count == 0 && isSingleResult)
-                return default; // null
-
             return isSingleResult
-                ? (T)(object)result.First()
+                ? ToSingleResult(result)
                 : ConvertToContainer(result, containerType!);
         }
 
@@ -94,11 +91,8 @@ public class ZenginReader<T>
                 await CreateReader<入出金取引明細1, 入出金取引明細Header, 入出金取引明細Data1, 入出金取引明細Trailer, 入出金取引明細End>(_path, _stream,
                     _config).ConfigureAwait(false);
 
-            if (result.Count == 0 && isSingleResult)
-                return default; // null
-
             return isSingleResult
-                ? (T)(object)result.First()
+                ? ToSingleResult(result)
                 : ConvertToContainer(result, containerType!);
         }
 
@@ -107,15 +101,27 @@ public class ZenginReader<T>
             var result = await CreateReader<総合振込, 総合振込Header, 総合振込Data, 総合振込Trailer, 総合振込End>(_path, _stream, _config)
                 .ConfigureAwait(false);
 
-            if (result.Count == 0 && isSingleResult)
-                return default; // null
-
             return isSingleResult
-                ? (T)(object)result.First()
+                ? ToSingleResult(result)
                 : ConvertToContainer(result, containerType!);
         }
 
         throw new NotSupportedException($"Unsupported type: {typeof(T)}");
+    }
+
+    /// <summary>
+    /// 単一のシーケンスを返す。複数ある場合はデータの取りこぼしを防ぐため例外とする。
+    /// </summary>
+    private static T? ToSingleResult<TSequence>(List<TSequence> list)
+        where TSequence : ISequence
+    {
+        return list.Count switch
+        {
+            0 => default, // null
+            1 => (T)(object)list[0],
+            _ => throw new InvalidOperationException(
+                $"The file contains {list.Count} header/trailer groups. Use List<{typeof(TSequence).Name}> or {typeof(TSequence).Name}[] to read all of them.")
+        };
     }
 
     private static T ConvertToContainer<TSequence>(List<TSequence> list, Type containerType)

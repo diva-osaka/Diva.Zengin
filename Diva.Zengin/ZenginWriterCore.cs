@@ -78,10 +78,15 @@ internal class ZenginWriterCore<TSequence, THeader, TData, TTrailer, TEnd>
             await using var csv = new CsvWriter(writer, csvConfiguration);
             RegisterClassMaps(csv);
 
+            // ファイル構成は「(ヘッダー → データ* → トレーラ)+ → エンド」。
+            // エンド・レコードはファイル末尾に1件だけ書き込む（最後のシーケンスの End を使用する）。
             foreach (var sequence in sequences)
             {
-                await WriteSequenceAsync(csv, sequence).ConfigureAwait(false);
+                await WriteGroupAsync(csv, sequence).ConfigureAwait(false);
             }
+
+            csv.WriteRecord(sequences[^1].End);
+            await csv.NextRecordAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -90,7 +95,7 @@ internal class ZenginWriterCore<TSequence, THeader, TData, TTrailer, TEnd>
         }
     }
 
-    private static async Task WriteSequenceAsync(CsvWriter csv, TSequence sequence)
+    private static async Task WriteGroupAsync(CsvWriter csv, TSequence sequence)
     {
         // Write header
         csv.WriteRecord(sequence.Header);
@@ -121,10 +126,6 @@ internal class ZenginWriterCore<TSequence, THeader, TData, TTrailer, TEnd>
 
         // Write trailer
         csv.WriteRecord(sequence.Trailer);
-        await csv.NextRecordAsync().ConfigureAwait(false);
-
-        // Write end record
-        csv.WriteRecord(sequence.End);
         await csv.NextRecordAsync().ConfigureAwait(false);
     }
 

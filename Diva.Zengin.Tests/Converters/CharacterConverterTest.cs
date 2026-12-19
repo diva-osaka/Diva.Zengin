@@ -1,3 +1,4 @@
+using System;
 using Diva.Zengin.Converters;
 using JetBrains.Annotations;
 using Xunit;
@@ -25,7 +26,7 @@ public class CharacterConverterTest
     [Theory]
     [InlineData("test", 4, "test")]
     [InlineData("test", 6, "test  ")]
-    [InlineData("test", 2, "test")] // Note: This will truncate as PadRight doesn't shrink
+    [InlineData("ｱｲｳ", 5, "ｱｲｳ  ")] // 半角カナは1バイト
     [InlineData("", 3, "   ")]
     [InlineData(null, 3, "   ")]
     [InlineData(123, 5, "123  ")]
@@ -33,5 +34,22 @@ public class CharacterConverterTest
     {
         var result = CharacterConverter.ConvertToString(input, count);
         Assert.Equal(expected, result);
+    }
+
+    [Theory]
+    [InlineData("test", 2)]
+    [InlineData("ABCDEFGHIJKLMNOP", 15)]
+    public void ConvertToString_TooLong_Throws(string input, int count)
+    {
+        // 桁あふれはレコード長が崩れるため例外とする
+        Assert.Throws<ArgumentOutOfRangeException>(() => CharacterConverter.ConvertToString(input, count));
+    }
+
+    [Fact]
+    public void ConvertToString_CountsShiftJisBytes()
+    {
+        // 全角文字は Shift_JIS で2バイトなので、2文字でも4バイトになる
+        Assert.Equal("ア  ", CharacterConverter.ConvertToString("ア", 4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CharacterConverter.ConvertToString("アイウ", 5));
     }
 }

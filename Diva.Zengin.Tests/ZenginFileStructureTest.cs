@@ -250,6 +250,78 @@ public class ZenginFileStructureTest
         await Assert.ThrowsAsync<FormatException>(() => ReadAsync<振込入金通知A>(file));
     }
 
+    private static async Task<byte[]> 総合振込FixedLengthBodyAsync()
+    {
+        // 総合振込（各120バイト）のヘッダー・データ×2・トレーラ・エンドを改行なしで連結
+        var sequence = new 総合振込();
+        sequence.Header.Set種別コード(21).Set取組日(106).Set振込依頼人名("ｲﾗｲﾆﾝ");
+        sequence.DataList.Add(new 総合振込Data().Set受取人名("ｳｹﾄﾘ1").Set振込金額(1000));
+        sequence.DataList.Add(new 総合振込Data().Set受取人名("ｳｹﾄﾘ2").Set振込金額(2000).Set識別表示(true)
+            .SetEDI情報("EDI"));
+        sequence.SetTrailerValues();
+        sequence.SetEndValues();
+        return Sjis.GetBytes(string.Concat(Lines(await WriteAsync(sequence))));
+    }
+
+    private static void Assert総合振込(総合振込? result)
+    {
+        Assert.NotNull(result);
+        Assert.Equal("ｲﾗｲﾆﾝ", result.Header.振込依頼人名);
+        Assert.Equal(["ｳｹﾄﾘ1", "ｳｹﾄﾘ2"], result.DataList.Select(x => x.受取人名));
+        Assert.Equal([1000m, 2000m], result.DataList.Select(x => x.振込金額));
+        Assert.Equal("EDI", result.DataList[1].EDI情報);
+        Assert.Equal(3000m, result.Trailer.合計金額);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    [InlineData("\r\n\r\n")]
+    [InlineData("\r\n\u001a")]
+    public async Task Read_FixedLengthWithTrailingNewLineOnly_ReadsSameAsWithoutNewLine(string trailer)
+    {
+        // エディタなどが最終改行を追加しても、改行なし固定長として同じ明細を読み込めること
+        var file = (await 総合振込FixedLengthBodyAsync()).Concat(Encoding.ASCII.GetBytes(trailer)).ToArray();
+
+        Assert総合振込(await ReadAsync<総合振込>(file));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\r\n")]
+    public async Task Read_FixedLengthMissingOneByte_Throws(string trailer)
+    {
+        var body = await 総合振込FixedLengthBodyAsync();
+        var file = body[..^1].Concat(Encoding.ASCII.GetBytes(trailer)).ToArray();
+
+        await Assert.ThrowsAsync<FormatException>(() => ReadAsync<総合振込>(file));
+    }
+
+    [Fact]
+    public async Task Read_FixedLengthWithTrailingNewLine_DataAfterEof_Throws()
+    {
+        var body = await 総合振込FixedLengthBodyAsync();
+        var file = body.Concat(Encoding.ASCII.GetBytes("\r\n\u001a")).Concat(body).ToArray();
+
+        await Assert.ThrowsAsync<FormatException>(() => ReadAsync<List<総合振込>>(file));
+    }
+
+    [Fact]
+    public async Task Read_LastLineTrimmedWithTrailingNewLine_IsAccepted()
+    {
+        // 改行区切りのファイルで、最終行（エンド）の末尾の空白が削られ、最終改行がある場合も読み込めること
+        // 振込入金通知のエンド・レコードはダミーのみなので、"9" だけの行でもよい
+        var lines = await SingleAccountLinesAsync(1, 100);
+        var file = Join(lines.Take(3).Append("9"));
+
+        var result = await ReadAsync<振込入金通知A>(file);
+
+        Assert.NotNull(result);
+        Assert.Equal(100m, result.DataList.Single().金額);
+    }
+
     [Theory]
     [InlineData("\n")]
     [InlineData("\r")]

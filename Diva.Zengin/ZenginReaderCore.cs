@@ -209,10 +209,17 @@ internal class ZenginReaderCore<TSequence, THeader, TData, TTrailer, TEnd>
             throw new FormatException("Data was found after the EOF (0x1A) marker.");
         }
 
-        var hasNewLine = Array.IndexOf(bytes, Lf, 0, length) >= 0 || Array.IndexOf(bytes, Cr, 0, length) >= 0;
         var recordLength = RecordLength;
 
-        if (hasNewLine)
+        // 改行なし固定長で、ファイル末尾だけに改行が付いている場合（エディタが最終改行を追加した場合など）も
+        // 固定長として読み込む。末尾の改行を除いた本文に改行がない場合は固定長とみなす。
+        var contentLength = length;
+        while (contentLength > 0 && bytes[contentLength - 1] is Cr or Lf)
+            contentLength--;
+
+        var hasInnerNewLine = Array.IndexOf(bytes, Lf, 0, contentLength) >= 0 ||
+                              Array.IndexOf(bytes, Cr, 0, contentLength) >= 0;
+        if (hasInnerNewLine)
         {
             var start = 0;
             while (start < length)
@@ -233,7 +240,8 @@ internal class ZenginReaderCore<TSequence, THeader, TData, TTrailer, TEnd>
         }
         else
         {
-            // 改行なし固定長
+            // 改行なし固定長（末尾の改行は除く）
+            length = contentLength;
             var position = 0;
             while (position + recordLength <= length)
             {

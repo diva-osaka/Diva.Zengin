@@ -89,6 +89,7 @@ await new ZenginWriter<List<入出金取引明細1>>("入出金取引明細_出�
   * `ZenginWriter.WriteAsync()` では `CsvHelper.TypeConversion.TypeConverterException` になり、原因の `ArgumentOutOfRangeException` は `InnerException` に入ります（例外に項目の情報が含まれます）。
   * `GetXxx()` では `ArgumentOutOfRangeException` をそのまま投げます。
 * 読み込み時、改行（CR+LF / LF / CR）あり・改行なしの固定長の両方に対応し、末尾の EOF(0x1A) は無視します。
+  改行なしの固定長で、ファイル末尾だけに改行がある場合も固定長として読み込みます。
   EOF の後に改行・空白以外のデータがある場合は `FormatException` になります。
 * 末尾の空白が削られた行は空白で補って読み込みます。ただし、行末が数字項目の途中にあり、その項目に値が残っている場合は欠損とみなして `FormatException` になります。
 * 読み込み時、途中で切れた2バイト文字や項目をまたぐ2バイト文字など、Shift_JIS として不正なバイト列は代替文字にせず `FormatException` になります。

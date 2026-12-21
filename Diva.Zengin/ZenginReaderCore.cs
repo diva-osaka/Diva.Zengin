@@ -307,7 +307,18 @@ internal class ZenginReaderCore<TSequence, THeader, TData, TTrailer, TEnd>
         var startPos = 0;
         foreach (var length in indexToLengthMap.Values) // SortedDictionary なのでインデックス順
         {
-            fields.Add(ShiftJis.Encoding.GetString(record, startPos, length));
+            try
+            {
+                // 不正なバイト列（途中で切れた2バイト文字、項目をまたぐ2バイト文字など）は代替文字にせず例外とする
+                fields.Add(ShiftJis.StrictEncoding.GetString(record, startPos, length));
+            }
+            catch (DecoderFallbackException ex)
+            {
+                throw new FormatException(
+                    $"Record {recordNumber}: invalid Shift_JIS byte sequence at bytes {startPos + 1}-{startPos + length}.",
+                    ex);
+            }
+
             startPos += length;
         }
 

@@ -336,6 +336,56 @@ public class ZenginFileStructureTest
         Assert.Equal(100m, result.DataList[0].金額);
     }
 
+    private static async Task<List<byte[]>> LineBytesAsync(振込入金通知A sequence)
+    {
+        var bytes = await WriteAsync(sequence);
+        return Enumerable.Range(0, bytes.Length / 202).Select(i => bytes[(i * 202)..(i * 202 + 200)]).ToList();
+    }
+
+    private static byte[] JoinBytes(IEnumerable<byte[]> lines) =>
+        lines.SelectMany(x => x.Concat(new byte[] { 0x0D, 0x0A })).ToArray();
+
+    [Fact]
+    public async Task Read_RecordEndsInMiddleOfDoubleByteCharacter_Throws()
+    {
+        // 振込依頼人名（50～97バイト目）の "テ" の1バイト目で行が切れている
+        var sequence = Create振込入金通知(1, 100);
+        sequence.DataList[0].Set振込依頼人名("テ");
+        var lines = await LineBytesAsync(sequence);
+        lines[1] = lines[1][..50];
+
+        var ex = await Assert.ThrowsAsync<FormatException>(() => ReadAsync<振込入金通知A>(JoinBytes(lines)));
+        Assert.Contains("Shift_JIS", ex.Message);
+    }
+
+    [Fact]
+    public async Task Read_DoubleByteCharacterAcrossFields_Throws()
+    {
+        // 振込依頼人名（50～97バイト目）と仕向銀行名（98バイト目～）をまたぐ2バイト文字
+        var lines = await LineBytesAsync(Create振込入金通知(1, 100));
+        var te = Sjis.GetBytes("テ");
+        lines[1][96] = te[0];
+        lines[1][97] = te[1];
+
+        var ex = await Assert.ThrowsAsync<FormatException>(() => ReadAsync<振込入金通知A>(JoinBytes(lines)));
+        Assert.Contains("Shift_JIS", ex.Message);
+    }
+
+    [Fact]
+    public async Task Read_TrimmedLineWithDoubleByteCharacter_IsAccepted()
+    {
+        // 2バイト文字の後ろの空白だけが削られた行は読み込める
+        var sequence = Create振込入金通知(1, 100);
+        sequence.DataList[0].Set振込依頼人名("テ");
+        var lines = await LineBytesAsync(sequence);
+        lines[1] = lines[1][..51];
+
+        var result = await ReadAsync<振込入金通知A>(JoinBytes(lines));
+
+        Assert.NotNull(result);
+        Assert.Equal("テ", result.DataList[0].振込依頼人名);
+    }
+
     // ---------------------------------------------------------------
     // 書き込み時の桁あふれ
     // ---------------------------------------------------------------

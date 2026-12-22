@@ -45,6 +45,8 @@
 | トレーラ | `Trailer` | 件数・合計金額 |
 | エンド | `End` | ファイルの終わり |
 
+![全銀ファイルの構成と、読み込み結果の対応](docs/images/file-structure.svg)
+
 以下の例で使う名前空間です。
 
 ```cs
@@ -148,9 +150,19 @@ using Diva.Zengin.Helpers;
 var name = "カブシキガイシャ　ﾃｽﾄ".ToHalfWidth(); // "ｶﾌﾞｼｷｶﾞｲｼﾔ ﾃｽﾄ"
 ```
 
+## 主な型
+
+![主な型の関係](docs/images/class-diagram.svg)
+
+* `ZenginReader<T>` / `ZenginWriter<T>` の `T` には、シーケンス型（`総合振込` など）、その `List`、配列を指定します。
+* レコードクラスのプロパティには、項目の位置（`[Index]`）と変換クラス・桁数（`[TypeConverter]`）を属性で指定しています。
+* `SetXxx()`（値の設定）と `GetXxx()`（全銀フォーマットの桁数で文字列を取得）は、ソースジェネレーターが生成します。
+
 ## 入力チェック
 
 データの破損や取りこぼしを防ぐため、次の場合は例外になります。
+
+![読み込み・書き込みの処理の流れ](docs/images/flow.svg)
 
 ### 書き込み時
 

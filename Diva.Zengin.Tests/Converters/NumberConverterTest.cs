@@ -1,3 +1,4 @@
+using System;
 using Diva.Zengin.Converters;
 using JetBrains.Annotations;
 using Xunit;
@@ -72,30 +73,47 @@ public class NumberConverterTest
     }
     
     [Fact]
-    public void ConvertToString_NegativeIntegerValue_RemovesNegativeSign()
+    public void ConvertToString_ZeroAndMaxValue_ReturnsFormattedString()
     {
-        Assert.Equal("123", NumberConverter.ConvertToString(-123, 3));
-        Assert.Equal("0456", NumberConverter.ConvertToString(-456, 4));
+        Assert.Equal("000", NumberConverter.ConvertToString(0, 3));
+        Assert.Equal("999", NumberConverter.ConvertToString(999, 3));
+        Assert.Equal("9999999999", NumberConverter.ConvertToString(9999999999m, 10));
+        Assert.Equal("0000000123", NumberConverter.ConvertToString(123L, 10));
     }
 
     [Fact]
-    public void ConvertToString_NegativeDecimalValue_RemovesNegativeSignAndDecimalPoint()
+    public void ConvertToString_NegativeValue_Throws()
     {
-        Assert.Equal("123", NumberConverter.ConvertToString(-123m, 3));
-        Assert.Equal("0123", NumberConverter.ConvertToString(-123m, 4));
+        // 符号を黙って落とすと金額が変わってしまうため例外とする
+        Assert.Throws<ArgumentOutOfRangeException>(() => NumberConverter.ConvertToString(-123, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => NumberConverter.ConvertToString(-1m, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => NumberConverter.ConvertToString(int.MinValue, 10));
     }
 
     [Fact]
-    public void ConvertToString_IntegerValue_TrimsToCount()
+    public void ConvertToString_FractionalValue_Throws()
     {
-        Assert.Equal("234", NumberConverter.ConvertToString(1234, 3));
-        Assert.Equal("3456", NumberConverter.ConvertToString(123456, 4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => NumberConverter.ConvertToString(1.5m, 3));
+    }
+
+    [Theory]
+    [InlineData(1234, 3)]
+    [InlineData(123456, 4)]
+    public void ConvertToString_IntegerOverflow_Throws(int value, int count)
+    {
+        // 上位桁を黙って切り捨てると別の値になるため例外とする
+        Assert.Throws<ArgumentOutOfRangeException>(() => NumberConverter.ConvertToString(value, count));
     }
 
     [Fact]
-    public void ConvertToString_DecimalValue_TrimsToCount()
+    public void ConvertToString_DecimalOverflow_Throws()
     {
-        Assert.Equal("234", NumberConverter.ConvertToString(1234m, 3));
-        Assert.Equal("3456", NumberConverter.ConvertToString(123456m, 4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => NumberConverter.ConvertToString(12345678901m, 10));
+    }
+
+    [Fact]
+    public void ConvertToString_EnumOverflow_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => NumberConverter.ConvertToString((TestEnum)10, 1));
     }
 }
